@@ -99,6 +99,20 @@ describe('getLeagueTableByTotalScore', () => {
 });
 
 describe('getLeagueTableByPosition', () => {
+  test.each([[1, 2], [20, 10]])('selects the correct round position with round IDs %i then %i', (firstRound, secondRound) => {
+    db.run('UPDATE round SET round_id = ? WHERE round_id = ?', [firstRound, WEEK_1]);
+    db.run('UPDATE round SET round_id = ? WHERE round_id = ?', [secondRound, WEEK_2]);
+    addScore(1, firstRound, '2026-11-01', 40);
+    addScore(7, firstRound, '2026-11-01', 30);
+    addScore(1, secondRound, '2026-11-08', 20);
+    addScore(7, secondRound, '2026-11-08', 30);
+
+    const positions = roundId => getLeagueTableByPosition(db, roundId)
+      .map(t => [t.teamName, t.roundPosition]);
+    expect(positions(firstRound)).toEqual([['Eagles', 1], ['Birdies', 2], ['Bogeys', null]]);
+    expect(positions(secondRound)).toEqual([['Birdies', 1], ['Eagles', 2], ['Bogeys', null]]);
+  });
+
   // Default points from schema.sql: 1st 18, 2nd 16, 3rd 14, ...
   const table = (roundId) => getLeagueTableByPosition(db, roundId)
     .map(t => [t.teamName, t.totalPoints]);
@@ -127,6 +141,7 @@ describe('getLeagueTableByPosition', () => {
     scoreTeam(1, winner);
     scoreTeam(2, loser);
     expect(table(WEEK_1)).toEqual([['Eagles', 18], ['Birdies', 16], ['Bogeys', 0]]);
+    expect(getLeagueTableByPosition(db, WEEK_1).map(t => t.roundPosition)).toEqual([1, 2, null]);
 
     // Swap the scores between teams to check both directions of the comparison.
     db.run('UPDATE golfer SET team_id = CASE team_id WHEN 1 THEN 2 WHEN 2 THEN 1 ELSE team_id END');
@@ -138,6 +153,7 @@ describe('getLeagueTableByPosition', () => {
     scoreTeam(2, [30, 25, 20, 15, 10, 8, 6]);
     scoreTeam(3, [20]);
     expect(table(WEEK_1)).toEqual([['Birdies', 18], ['Eagles', 18], ['Bogeys', 14]]);
+    expect(getLeagueTableByPosition(db, WEEK_1).map(t => t.roundPosition)).toEqual([1, 1, 3]);
   });
 
   test('compares the qualifying total rather than individual top-four scores', () => {
@@ -170,11 +186,24 @@ describe('getLeagueTableByPosition', () => {
 
     expect(getLeagueTableByPosition(db, WEEK_2).find(t => t.teamId === 1)).toEqual({
       teamId: 1, teamName: 'Eagles', totalPoints: 36,
-      roundScore: 133, countbackScores: [25, 23],
+      roundScore: 133, countbackScores: [25, 23], roundPosition: 1,
     });
     expect(getLeagueTableByPosition(db, WEEK_3).find(t => t.teamId === 2)).toMatchObject({
-      roundScore: 0, countbackScores: [],
+      roundScore: 0, countbackScores: [], roundPosition: null,
     });
+  });
+
+  test('round positions follow the selected round independently of overall standings', () => {
+    scoreTeam(1, [40], WEEK_1);
+    scoreTeam(2, [30], WEEK_1);
+    scoreTeam(3, [20], WEEK_1);
+    scoreTeam(3, [40], WEEK_2);
+    scoreTeam(1, [30], WEEK_2);
+    scoreTeam(2, [20], WEEK_2);
+
+    expect(getLeagueTableByPosition(db, WEEK_2).map(t => [t.teamName, t.totalPoints, t.roundPosition]))
+      .toEqual([['Eagles', 34, 2], ['Bogeys', 32, 1], ['Birdies', 30, 3]]);
+    expect(getLeagueTableByPosition(db, WEEK_1).map(t => t.roundPosition)).toEqual([1, 2, 3]);
   });
 
   test('lists every team with 0 points before any scores', () => {

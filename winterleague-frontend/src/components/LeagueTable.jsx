@@ -25,7 +25,14 @@ function formatRoundScore(team, table) {
     const score = scores[index];
     return score == null ? '—' : `${score >= 0 ? '+' : ''}${score}`;
   });
-  return `${team.roundScore ?? 0}${countback.length ? ` (${countback.join(', ')})` : ''}`;
+  return (
+    <>
+      {team.roundScore ?? 0}
+      {countback.length > 0 && (
+        <>{' '}<span className="text-[0.8em]">({countback.join(', ')})</span></>
+      )}
+    </>
+  );
 }
 
 export default function LeagueTable() {
@@ -73,8 +80,9 @@ export default function LeagueTable() {
         <>
           {/* Round selector */}
           <div className="mb-4">
-            <label className="mr-2 font-semibold">Select Round:</label>
+            <label htmlFor="round-selector" className="mr-2 font-semibold">Select Round:</label>
             <select
+              id="round-selector"
               value={selectedRound ?? ''}
               onChange={e => setSelectedRound(Number(e.target.value))}
               className="border px-2 py-1 rounded"
@@ -89,8 +97,14 @@ export default function LeagueTable() {
           <table className="w-full border-collapse">
             <thead className="bg-[rgba(25,118,210,0.85)]">
               <tr>
-                <th className={headerCell}>Pos</th>
+                <th className={headerCell}>Overall pos</th>
                 <th className={headerCell}>Team</th>
+                <th className={headerCell}>
+                  <Tooltip label={`${rounds.find(r => r.roundId === selectedRound)?.name ?? 'Round'} pos`}>
+                    <p>The team’s position in the selected round, including countback. Teams still tied share the higher position; a dash (—) means no scores in that round.</p>
+                    <p className="mt-2">Overall pos and Pts show the league standings through the selected round.</p>
+                  </Tooltip>
+                </th>
                 <th className={headerCell}>
                   <Tooltip label="Scores">
                     <p>The selected week’s total of the best four golfers’ scores.</p>
@@ -111,17 +125,18 @@ export default function LeagueTable() {
                   >
                     <td className={bodyCell}>{index + 1}</td>
                     <td className={primaryCell}>
-                      <span className="text-blue-600 hover:text-blue-900 underline">
+                      <span className="block max-w-[7rem] whitespace-normal break-words text-blue-600 hover:text-blue-900 underline sm:max-w-none sm:whitespace-nowrap">
                         {team.teamName}
                       </span>
                     </td>
+                    <td className={`${bodyCell} tabular-nums`}>{team.roundPosition ?? '—'}</td>
                     <td className={scoreTotalCell}>{formatRoundScore(team, table)}</td>
                     <td className={`${primaryCell} tabular-nums`}>{team.totalPoints}</td>
                   </tr>
 
                   {expandedTeamId === team.teamId && (
                     <tr>
-                      <td colSpan={4} className="p-0">
+                      <td colSpan={5} className="p-0">
                         <TeamScores
                           team={team}
                           roundId={selectedRound}

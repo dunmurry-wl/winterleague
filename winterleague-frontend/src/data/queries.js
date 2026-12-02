@@ -40,12 +40,14 @@ const TEAM_ROUND_SCORES = `
 
 // Runs a league table query; totalsCte must define totals(team_id, total_points).
 // Teams with no scores yet are listed with 0 points.
-function leagueTable(db, roundId, totalsCte) {
+function leagueTable(db, roundId, totalsCte, includeRoundPosition = false) {
   return all(db, `
     WITH ${TEAM_ROUND_SCORES},
     ${totalsCte}
     SELECT t.team_id AS teamId, t.name AS teamName, COALESCE(totals.total_points, 0) AS totalPoints,
            COALESCE(selected.round_score, 0) AS roundScore,
+           ${includeRoundPosition ? `(SELECT p.position FROM positions p
+             WHERE p.team_id = t.team_id AND p.round_id = $roundId) AS roundPosition,` : ''}
            (SELECT GROUP_CONCAT(best_score) FROM (
              SELECT best_score FROM ranked
              WHERE team_id = t.team_id AND round_id = $roundId AND rank > $qualifying
@@ -76,7 +78,7 @@ export function getRounds(db) {
 export function getLeagueTableByPosition(db, roundId) {
   return leagueTable(db, roundId, `
     positions AS (
-      SELECT team_score.team_id, 1 + (
+      SELECT team_score.team_id, team_score.round_id, 1 + (
         SELECT COUNT(*)
         FROM team_round rival
         WHERE rival.round_id = team_score.round_id
@@ -106,7 +108,7 @@ export function getLeagueTableByPosition(db, roundId) {
       FROM positions p
       LEFT JOIN round_position_points pp ON pp.position = p.position
       GROUP BY p.team_id
-    )`);
+    )`, true);
 }
 
 // Previous format (2025/26 season): round scores are simply added up.
